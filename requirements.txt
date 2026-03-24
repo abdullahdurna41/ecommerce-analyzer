@@ -1,0 +1,26 @@
+# ============================================
+# E-Ticaret Pazar Analiz Sistemi — Bagimliliklar
+# ============================================
+
+# Faz 1 — MVP
+claude-agent-sdk                # Ana ajan altyapisi
+mcp                             # MCP sunucu SDK
+pytrends                        # Google Trends API
+python-dotenv                   # .env dosya yonetimi
+
+# Faz 2 — Veri Zenginlestirme
+httpx                           # Async HTTP client
+aiohttp                         # Alternatif async HTTP
+
+# Faz 4 — Telegram Bot
+# python-telegram-bot
+
+# Faz 4 — Web API
+# fastapi
+# uvicorn[standard]
+# pydantic
+
+# Faz 5 — Otomasyon
+# apscheduler                   # Zamanlanmis gorevler
+# asyncpg                       # PostgreSQL async driver
+# redis                         # Cache

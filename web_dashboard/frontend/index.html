@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Ticaret Pazar Analiz Sistemi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dark: { 800: '#1a1a2e', 900: '#0f0f23', 700: '#16213e' },
+                        accent: { 500: '#e94560', 400: '#ff6b6b' },
+                        brand: { 500: '#0ea5e9', 400: '#38bdf8' },
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 50%, #16213e 100%); }
+        .card { background: rgba(26, 26, 46, 0.8); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        .glow { box-shadow: 0 0 20px rgba(14, 165, 233, 0.15); }
+        .score-bar { transition: width 1s ease-out; }
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .recommendation-badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 9999px; }
+        ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #0f0f23; } ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body class="text-gray-200 min-h-screen">
+
+<!-- Header -->
+<header class="border-b border-white/10 px-6 py-4">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center font-bold text-white text-lg">EA</div>
+            <div>
+                <h1 class="text-xl font-bold text-white">E-Ticaret Pazar Analiz</h1>
+                <p class="text-xs text-gray-400">Claude Agent SDK + MCP</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="stats-badges" class="flex gap-2 text-xs"></div>
+        </div>
+    </div>
+</header>
+
+<!-- Ana Icerik -->
+<main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+
+    <!-- Dashboard Ozet Kartlari -->
+    <div id="summary-cards" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+    <!-- Urun Listesi -->
+    <div class="card rounded-2xl p-6 glow fade-in">
+        <h2 class="text-lg font-semibold text-white mb-4">Analiz Edilen Urunler</h2>
+        <div id="products-list" class="space-y-3">
+            <p class="text-gray-500">Yukleniyor...</p>
+        </div>
+    </div>
+
+    <!-- Urun Detay (secilince gorunur) -->
+    <div id="product-detail" class="hidden space-y-6">
+
+        <!-- Urun Basligi -->
+        <div class="card rounded-2xl p-6 glow fade-in">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 id="detail-title" class="text-2xl font-bold text-white"></h2>
+                    <p id="detail-meta" class="text-sm text-gray-400 mt-1"></p>
+                </div>
+                <button onclick="hideDetail()" class="text-gray-400 hover:text-white text-2xl">&times;</button>
+            </div>
+        </div>
+
+        <!-- Skor Kartlari -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+            <!-- Ulke Siralaması -->
+            <div class="card rounded-2xl p-6 fade-in">
+                <h3 class="text-lg font-semibold text-white mb-4">Ulke Firsat Siralamasi</h3>
+                <div id="scores-table" class="space-y-3"></div>
+            </div>
+
+            <!-- Radar Chart -->
+            <div class="card rounded-2xl p-6 fade-in">
+                <h3 class="text-lg font-semibold text-white mb-4">Skor Karsilastirmasi</h3>
+                <canvas id="radarChart" height="280"></canvas>
+            </div>
+        </div>
+
+        <!-- Trend + Pazar Verileri -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+            <!-- Trend Chart -->
+            <div class="card rounded-2xl p-6 fade-in">
+                <h3 class="text-lg font-semibold text-white mb-4">Google Trends</h3>
+                <canvas id="trendChart" height="250"></canvas>
+            </div>
+
+            <!-- Pazar Verileri Tablosu -->
+            <div class="card rounded-2xl p-6 fade-in">
+                <h3 class="text-lg font-semibold text-white mb-4">Marketplace Verileri</h3>
+                <div id="markets-table" class="overflow-x-auto"></div>
+            </div>
+        </div>
+
+        <!-- Rapor -->
+        <div class="card rounded-2xl p-6 fade-in">
+            <h3 class="text-lg font-semibold text-white mb-4">AI Analiz Raporu</h3>
+            <div id="report-content" class="prose prose-invert max-w-none text-sm leading-relaxed text-gray-300 whitespace-pre-wrap"></div>
+        </div>
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="border-t border-white/10 px-6 py-4 mt-12">
+    <div class="max-w-7xl mx-auto text-center text-xs text-gray-500">
+        Claude Agent SDK + MCP + Google Trends + Marketplace Data
+    </div>
+</footer>
+
+<script>
+// ── State ──
+let radarChart = null;
+let trendChart = null;
+
+const COUNTRY_FLAGS = {
+    US:'&#x1F1FA;&#x1F1F8;', DE:'&#x1F1E9;&#x1F1EA;', UK:'&#x1F1EC;&#x1F1E7;',
+    FR:'&#x1F1EB;&#x1F1F7;', TR:'&#x1F1F9;&#x1F1F7;', NL:'&#x1F1F3;&#x1F1F1;',
+    SE:'&#x1F1F8;&#x1F1EA;', PL:'&#x1F1F5;&#x1F1F1;', JP:'&#x1F1EF;&#x1F1F5;',
+    CA:'&#x1F1E8;&#x1F1E6;', AU:'&#x1F1E6;&#x1F1FA;', IT:'&#x1F1EE;&#x1F1F9;',
+    ES:'&#x1F1EA;&#x1F1F8;', AE:'&#x1F1E6;&#x1F1EA;', SA:'&#x1F1F8;&#x1F1E6;',
+    BR:'&#x1F1E7;&#x1F1F7;', MX:'&#x1F1F2;&#x1F1FD;', IN:'&#x1F1EE;&#x1F1F3;',
+    KR:'&#x1F1F0;&#x1F1F7;', SG:'&#x1F1F8;&#x1F1EC;',
+};
+
+const REC_COLORS = {
+    strong_opportunity: { bg: 'bg-emerald-500/20', text: 'text-emerald-400', label: 'Guclu Firsat' },
+    good_opportunity: { bg: 'bg-blue-500/20', text: 'text-blue-400', label: 'Iyi Firsat' },
+    moderate: { bg: 'bg-yellow-500/20', text: 'text-yellow-400', label: 'Orta' },
+    weak: { bg: 'bg-orange-500/20', text: 'text-orange-400', label: 'Dusuk' },
+    avoid: { bg: 'bg-red-500/20', text: 'text-red-400', label: 'Kacinilmali' },
+    insufficient_data: { bg: 'bg-gray-500/20', text: 'text-gray-400', label: 'Yetersiz Veri' },
+};
+
+const CHART_COLORS = ['#0ea5e9','#e94560','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4'];
+
+// ── API Cagrilari ──
+
+async function fetchAPI(path) {
+    const resp = await fetch(path);
+    return resp.json();
+}
+
+// ── Dashboard Yukle ──
+
+async function loadDashboard() {
+    const [dashboard, products] = await Promise.all([
+        fetchAPI('/api/dashboard'),
+        fetchAPI('/api/products'),
+    ]);
+
+    // Ozet kartlari
+    const cards = [
+        { label: 'Urun', value: dashboard.total_products, icon: '&#x1F4E6;', color: 'from-blue-500 to-blue-600' },
+        { label: 'Pazar Verisi', value: dashboard.total_snapshots, icon: '&#x1F4CA;', color: 'from-emerald-500 to-emerald-600' },
+        { label: 'Skor', value: dashboard.total_scores, icon: '&#x1F3AF;', color: 'from-purple-500 to-purple-600' },
+        { label: 'Rapor', value: dashboard.total_reports, icon: '&#x1F4DD;', color: 'from-amber-500 to-amber-600' },
+    ];
+
+    document.getElementById('summary-cards').innerHTML = cards.map(c => `
+        <div class="card rounded-xl p-4 hover:scale-105 transition-transform cursor-default">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-lg bg-gradient-to-br ${c.color} flex items-center justify-center text-lg">${c.icon}</div>
+                <div>
+                    <p class="text-2xl font-bold text-white">${c.value}</p>
+                    <p class="text-xs text-gray-400">${c.label}</p>
+                </div>
+            </div>
+        </div>
+    `).join('');
+
+    // Urun listesi
+    if (products.length === 0) {
+        document.getElementById('products-list').innerHTML = '<p class="text-gray-500">Henuz analiz yapilmamis. Terminal\'den <code class="text-brand-400">python main.py "urun adi"</code> calistirin.</p>';
+        return;
+    }
+
+    document.getElementById('products-list').innerHTML = products.map(p => {
+        const rec = REC_COLORS[p.best_score >= 8 ? 'strong_opportunity' : p.best_score >= 6.5 ? 'good_opportunity' : p.best_score >= 5 ? 'moderate' : 'weak'] || REC_COLORS.moderate;
+        const flag = COUNTRY_FLAGS[p.best_country] || '';
+        const scoreBar = p.best_score ? `<div class="w-24 h-2 bg-gray-700 rounded-full overflow-hidden"><div class="score-bar h-full rounded-full bg-gradient-to-r from-brand-500 to-accent-500" style="width:${(p.best_score/10)*100}%"></div></div>` : '';
+
+        return `
+        <div onclick="loadProduct(${p.id})" class="flex items-center justify-between p-4 rounded-xl bg-white/5 hover:bg-white/10 cursor-pointer transition group">
+            <div class="flex items-center gap-4">
+                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-brand-500/20 to-accent-500/20 flex items-center justify-center text-lg">&#x1F4E6;</div>
+                <div>
+                    <p class="font-medium text-white group-hover:text-brand-400 transition">${p.name}</p>
+                    <p class="text-xs text-gray-500">${p.name_en || ''} | ${p.snapshot_count} pazar | ${p.score_count} skor</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                ${p.best_score ? `
+                    <div class="text-right">
+                        <div class="flex items-center gap-2">
+                            ${scoreBar}
+                            <span class="text-lg font-bold text-white">${p.best_score.toFixed(1)}</span>
+                        </div>
+                        <p class="text-xs text-gray-500">${flag} En iyi: ${p.best_country || '?'}</p>
+                    </div>
+                ` : '<span class="text-xs text-gray-500">Skor yok</span>'}
+                <svg class="w-5 h-5 text-gray-500 group-hover:text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// ── Urun Detay Yukle ──
+
+async function loadProduct(productId) {
+    const [product, scores, trends, markets, reports] = await Promise.all([
+        fetchAPI(`/api/products/${productId}`),
+        fetchAPI(`/api/products/${productId}/scores`),
+        fetchAPI(`/api/products/${productId}/trends`),
+        fetchAPI(`/api/products/${productId}/markets`),
+        fetchAPI(`/api/products/${productId}/reports`),
+    ]);
+
+    document.getElementById('product-detail').classList.remove('hidden');
+    document.getElementById('detail-title').textContent = product.name;
+    document.getElementById('detail-meta').innerHTML = `${product.name_en || ''} | Kategori: ${product.category || 'Bilinmiyor'} | Tedarik: $${product.supply_price_min || '?'} - $${product.supply_price_max || '?'}`;
+
+    // Skor tablosu
+    renderScores(scores);
+    renderRadarChart(scores);
+    renderTrendChart(trends);
+    renderMarkets(markets);
+    renderReport(reports);
+
+    // Sayfayi detaya kaydir
+    document.getElementById('product-detail').scrollIntoView({ behavior: 'smooth' });
+}
+
+function hideDetail() {
+    document.getElementById('product-detail').classList.add('hidden');
+}
+
+// ── Skor Tablosu ──
+
+function renderScores(scores) {
+    if (!scores.length) {
+        document.getElementById('scores-table').innerHTML = '<p class="text-gray-500">Skor verisi yok</p>';
+        return;
+    }
+
+    document.getElementById('scores-table').innerHTML = scores.map((s, i) => {
+        const rec = REC_COLORS[s.ai_recommendation] || REC_COLORS.moderate;
+        const flag = COUNTRY_FLAGS[s.country_code] || '';
+        const medal = i === 0 ? '&#x1F947;' : i === 1 ? '&#x1F948;' : i === 2 ? '&#x1F949;' : '';
+        const barWidth = (s.total_score / 10) * 100;
+
+        return `
+        <div class="p-3 rounded-xl bg-white/5 hover:bg-white/10 transition">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">${medal || (i+1)+'.'}</span>
+                    <span class="text-lg">${flag}</span>
+                    <span class="font-medium text-white">${s.country_name_tr || s.country_code}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="recommendation-badge ${rec.bg} ${rec.text}">${rec.label}</span>
+                    <span class="text-xl font-bold text-white">${s.total_score.toFixed(1)}</span>
+                </div>
+            </div>
+            <div class="w-full h-2 bg-gray-700 rounded-full overflow-hidden mb-2">
+                <div class="score-bar h-full rounded-full bg-gradient-to-r from-brand-500 to-accent-500" style="width:${barWidth}%"></div>
+            </div>
+            <div class="grid grid-cols-5 gap-1 text-xs text-gray-400">
+                <div>Talep <span class="text-white font-medium">${s.demand_score?.toFixed(1) || '-'}</span></div>
+                <div>Rekabet <span class="text-white font-medium">${s.competition_score?.toFixed(1) || '-'}</span></div>
+                <div>Kar <span class="text-white font-medium">${s.profit_margin_score?.toFixed(1) || '-'}</span></div>
+                <div>Trend <span class="text-white font-medium">${s.trend_score?.toFixed(1) || '-'}</span></div>
+                <div>Erisim <span class="text-white font-medium">${s.market_access_score?.toFixed(1) || '-'}</span></div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// ── Radar Chart ──
+
+function renderRadarChart(scores) {
+    const ctx = document.getElementById('radarChart').getContext('2d');
+    if (radarChart) radarChart.destroy();
+
+    const labels = ['Talep', 'Rekabet', 'Kar Marji', 'Trend', 'Pazar Erisim'];
+    const datasets = scores.slice(0, 4).map((s, i) => ({
+        label: `${COUNTRY_FLAGS[s.country_code] || ''} ${s.country_name_tr || s.country_code}`,
+        data: [s.demand_score, s.competition_score, s.profit_margin_score, s.trend_score, s.market_access_score],
+        borderColor: CHART_COLORS[i],
+        backgroundColor: CHART_COLORS[i] + '20',
+        borderWidth: 2,
+        pointRadius: 4,
+        pointBackgroundColor: CHART_COLORS[i],
+    }));
+
+    radarChart = new Chart(ctx, {
+        type: 'radar',
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            scales: {
+                r: {
+                    min: 0, max: 10,
+                    ticks: { stepSize: 2, color: '#64748b', backdropColor: 'transparent' },
+                    grid: { color: 'rgba(255,255,255,0.1)' },
+                    pointLabels: { color: '#94a3b8', font: { size: 11 } },
+                }
+            },
+            plugins: {
+                legend: { position: 'bottom', labels: { color: '#94a3b8', padding: 15, usePointStyle: true } },
+            }
+        }
+    });
+}
+
+// ── Trend Chart ──
+
+function renderTrendChart(trends) {
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    if (trendChart) trendChart.destroy();
+
+    if (!trends.length) {
+        ctx.font = '14px sans-serif';
+        ctx.fillStyle = '#64748b';
+        ctx.fillText('Trend verisi yok', 10, 30);
+        return;
+    }
+
+    const labels = trends.map(t => `${COUNTRY_FLAGS[t.country_code] || ''} ${t.country_name_tr || t.country_code}`);
+    const values = trends.map(t => t.trend_value);
+    const directions = trends.map(t => t.trend_direction);
+
+    const barColors = directions.map(d =>
+        d === 'rising' ? '#10b981' : d === 'declining' ? '#ef4444' : '#f59e0b'
+    );
+
+    trendChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [{
+                label: 'Trend Degeri (0-100)',
+                data: values,
+                backgroundColor: barColors.map(c => c + '80'),
+                borderColor: barColors,
+                borderWidth: 2,
+                borderRadius: 8,
+            }]
+        },
+        options: {
+            responsive: true,
+            indexAxis: 'y',
+            scales: {
+                x: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
+                y: { grid: { display: false }, ticks: { color: '#94a3b8' } },
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        afterLabel: (ctx) => {
+                            const t = trends[ctx.dataIndex];
+                            return `Yon: ${t.trend_direction} | YoY: ${t.yoy_change || 0}%`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ── Pazar Verileri Tablosu ──
+
+function renderMarkets(markets) {
+    if (!markets.length) {
+        document.getElementById('markets-table').innerHTML = '<p class="text-gray-500">Pazar verisi yok</p>';
+        return;
+    }
+
+    const rows = markets.map(m => {
+        const flag = COUNTRY_FLAGS[m.country_code] || '';
+        return `
+        <tr class="border-b border-white/5 hover:bg-white/5">
+            <td class="py-2 px-3">${flag} ${m.country_name_tr || m.country_code}</td>
+            <td class="py-2 px-3 text-xs text-gray-400">${m.platform}</td>
+            <td class="py-2 px-3 font-medium">${m.price_currency || ''} ${m.price_avg?.toFixed(2) || '-'}</td>
+            <td class="py-2 px-3">${m.price_usd ? '$'+m.price_usd.toFixed(2) : '-'}</td>
+            <td class="py-2 px-3">${m.seller_count || '-'}</td>
+            <td class="py-2 px-3">${m.avg_review_count || '-'}</td>
+            <td class="py-2 px-3">${m.bsr ? '#'+m.bsr : '-'}</td>
+        </tr>`;
+    }).join('');
+
+    document.getElementById('markets-table').innerHTML = `
+    <table class="w-full text-sm">
+        <thead>
+            <tr class="text-xs text-gray-500 border-b border-white/10">
+                <th class="py-2 px-3 text-left">Ulke</th>
+                <th class="py-2 px-3 text-left">Platform</th>
+                <th class="py-2 px-3 text-left">Fiyat</th>
+                <th class="py-2 px-3 text-left">USD</th>
+                <th class="py-2 px-3 text-left">Satici</th>
+                <th class="py-2 px-3 text-left">Review</th>
+                <th class="py-2 px-3 text-left">BSR</th>
+            </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// ── Rapor ──
+
+function renderReport(reports) {
+    if (!reports.length) {
+        document.getElementById('report-content').innerHTML = '<p class="text-gray-500">Rapor henuz olusturulmamis</p>';
+        return;
+    }
+    const latest = reports[0];
+    document.getElementById('report-content').textContent = latest.content;
+}
+
+// ── Baslat ──
+loadDashboard();
+</script>
+</body>
+</html>
